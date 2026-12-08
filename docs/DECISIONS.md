@@ -2,6 +2,16 @@
 
 Decisions made after `ATLETIKA_PRODUCT_SPEC.md` was written. Where they conflict with the spec or a reference screen, this file wins.
 
+## 2026-12-08
+
+- **Set screen: a description fills the gap under the name.** The description and video link are pulled up into the
+  empty gap under the exercise name, right above «Подход / Повторения», over the red stripe (which stays where it
+  was). They are always shown whole: when they are taller than the gap, they start 10 px under the name's letters and
+  the panel moves down by what is left. A short description leaves the panel where it is without one. (A first
+  version cut the text with «…» to keep the panel fixed; the user preferred the whole text.)
+- **Orientation:** the manifest already asks for portrait (Android honours it for the installed app). iOS cannot lock
+  a web app's rotation; the user chose to leave the app as it is there.
+
 ## 2026-11-19
 
 - **Home date:** the weekday comes first, written in full («ВТОРНИК»), with «3 НОЯ 2026» under it. Before, the

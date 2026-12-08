@@ -222,6 +222,95 @@ test.describe('exercise description and video on the set screen', () => {
     await expect(videoLink(page)).toBeVisible();
   });
 
+  // The user's own exercise from the review (2026-12-08): five numbered steps under a two-line name.
+  const STEPS = [
+    '1. Встань спиной к стене.',
+    '2. Прижми к стене таз и верхнюю часть спины.',
+    '3. Подними руки, согнув локти примерно под 90°.',
+    '4. Медленно скользи руками вверх, стараясь сохранять контакт со стеной.',
+    '5. Вернись в исходное положение.',
+  ].join('\n');
+  const LONG = Array.from({ length: 4 }, () => STEPS).join('\n');
+
+  /** The set screen's parts, once a refit has settled (a frame or two after the fonts). */
+  async function layout(page: Page) {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+      const d = document.querySelector<HTMLElement>('.about .description');
+      return {
+        panel: box('.panel.figures')!.top,
+        nameTop: box('main h1')!.top,
+        nameBottom: box('main h1')!.bottom,
+        aboutTop: box('.about')?.top,
+        aboutBottom: box('.about')?.bottom,
+        stripe: box('.stage-stripe')!.top,
+        // Shown whole: nothing cut off, nothing hidden.
+        whole: !d || (d.scrollHeight <= d.clientHeight + 1 && !d.hidden && getComputedStyle(d).display !== 'none'),
+      };
+    });
+  }
+
+  /** Mid-workout: gives the first exercise (the library's «Жим лёжа», renamed or not) this description and link. */
+  async function describeFirst(page: Page, name: RegExp, description: string, videoUrl: string) {
+    await page.getByRole('link', { name: /главная/i }).click();
+    await page.goto('./#/exercises');
+    await page.getByRole('link', { name }).click();
+    await page.getByLabel('Описание').fill(description);
+    await page.getByLabel('Ссылка на видео').fill(videoUrl);
+    await page.getByRole('button', { name: /сохранить/i }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /упражнения/i })).toBeVisible();
+    await page.goto('./');
+    await page.getByRole('link', { name: /продолжить тренировку/i }).click();
+    return layout(page);
+  }
+
+  // The review's screen: a name that leaves a gap under it. The device sizes, and the user's iPhone 13 mini.
+  for (const width of [undefined, 375]) {
+    test(`a description fills the gap under the name; only what does not fit moves the panel down${width ? ` at ${width} px` : ''}`, async ({ page }) => {
+      if (width) await page.setViewportSize({ width, height: 812 });
+      await renameBenchPress(page, 'Скольжения по стене');
+      await startWorkout(page);
+      const name = /скольжения по стене/i;
+      const shown = {
+        none: await describeFirst(page, name, '', ''),
+        short: await describeFirst(page, name, 'Лопатки сведены.', ''),
+        long: await describeFirst(page, name, LONG, VIDEO),
+      };
+      for (const key of ['short', 'long'] as const) {
+        const g = shown[key];
+        // Shown whole, right above the panel, clear of the name; the name and the stripe stay put.
+        expect(g.whole, key).toBe(true);
+        expect(Math.abs(g.panel - g.aboutBottom! - 14), key).toBeLessThanOrEqual(1);
+        expect(g.aboutTop!, key).toBeGreaterThanOrEqual(g.nameBottom + 6);
+        expect(Math.abs(g.nameTop - shown.none.nameTop), key).toBeLessThanOrEqual(1);
+        expect(Math.abs(g.stripe - shown.none.stripe), key).toBeLessThanOrEqual(1);
+      }
+      // A short one fits the gap: the panel stays where it is without a description.
+      expect(Math.abs(shown.short.panel - shown.none.panel)).toBeLessThanOrEqual(1);
+      expect(shown.short.aboutTop!).toBeGreaterThan(shown.short.nameBottom + 12);
+      // A long one fills the gap up to 10 px under the name, and only the rest moves the panel down.
+      expect(Math.abs(shown.long.aboutTop! - shown.long.nameBottom - 10)).toBeLessThanOrEqual(1);
+      expect(shown.long.panel).toBeGreaterThan(shown.none.panel + 100);
+      await expect(videoLink(page)).toBeVisible();
+    });
+  }
+
+  test('with no gap under the name, the description goes right under it and the panel moves down', async ({ page }) => {
+    // «Жим лёжа» on two lines at full size fills the stage: no gap to fill.
+    await page.setViewportSize({ width: 393, height: 852 });
+    await startWorkout(page);
+    const name = /жим лёжа/i;
+    const none = await describeFirst(page, name, '', '');
+    const steps = await describeFirst(page, name, STEPS, VIDEO);
+    expect(steps.whole).toBe(true);
+    expect(Math.abs(steps.aboutTop! - steps.nameBottom - 10)).toBeLessThanOrEqual(1);
+    expect(steps.panel).toBeGreaterThan(none.panel + 50);
+    expect(Math.abs(steps.panel - steps.aboutBottom! - 14)).toBeLessThanOrEqual(1);
+  });
+
   test('the rest screen does not show them', async ({ page }) => {
     await describeBenchPress(page, DESCRIPTION, VIDEO);
     await startWorkout(page);

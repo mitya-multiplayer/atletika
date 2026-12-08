@@ -101,6 +101,22 @@
   const timerText = $derived(formatTimer(remaining));
   /** Past 0:00: the timer shows a negative time and pulses. */
   const over = $derived(timerText.startsWith('−'));
+  /** Pulls the description and link up into the empty gap under the name, shown whole (2026-12-08). What the gap
+      cannot hold pushes the panel down; they stay 10 px clear of the name's letters. */
+  function fitAbout(node: HTMLElement) {
+    const stage = node.parentElement!.querySelector<HTMLElement>('.stage')!;
+    const name = stage.querySelector<HTMLElement>('h1')!;
+    const fit = () => {
+      const room = stage.getBoundingClientRect().bottom - name.getBoundingClientRect().bottom - 10;
+      node.style.marginTop = `${-Math.min(node.offsetHeight, room)}px`;
+    };
+    // The margin moves the section but never resizes it, so observing it cannot loop.
+    const resize = new ResizeObserver(fit);
+    for (const el of [stage, name, node]) resize.observe(el);
+    fit();
+    return { destroy: () => resize.disconnect() };
+  }
+
   // The time changes on whole seconds after the rest's end; this delay puts the blink's dark part over each change.
   let blinkDelay = $state<string>();
   $effect(() => {
@@ -122,26 +138,29 @@
     <ProgressScale total={blockCount(workout)} current={blocksDone(workout)} label="Упражнения тренировки" />
 
     {#if !workout.rest}
-      <section class="stage" aria-live="polite">
-        <AccentStripe class="stage-stripe" />
-        <p class="kicker display">
-          {#if exercise.series}
-            {seriesTitle(exercise.series.number)} · Круг {step!.set + 1} из {exercise.series.rounds}
-          {:else}
-            Упражнение {exercise.block + 1} из {blockCount(workout)}
-          {/if}
-        </p>
-        <h1 class="exercise display" use:fitText={{ max: 96, maxLines: 3 }}>{exercise.name}</h1>
-      </section>
-
-      {#if description || video}
-        <section class="about" aria-label="Об упражнении">
-          {#if description}<p class="description">{description}</p>{/if}
-          {#if video}
-            <ExternalLink href={video} note="видео, откроется в браузере">{video}</ExternalLink>
-          {/if}
+      <!-- The description fills the gap under the name; only what does not fit moves the panel down (2026-12-08). -->
+      <div class="head">
+        <section class="stage" aria-live="polite">
+          <AccentStripe class="stage-stripe" />
+          <p class="kicker display">
+            {#if exercise.series}
+              {seriesTitle(exercise.series.number)} · Круг {step!.set + 1} из {exercise.series.rounds}
+            {:else}
+              Упражнение {exercise.block + 1} из {blockCount(workout)}
+            {/if}
+          </p>
+          <h1 class="exercise display" use:fitText={{ max: 96, maxLines: 3 }}>{exercise.name}</h1>
         </section>
-      {/if}
+
+        {#if description || video}
+          <section class="about" aria-label="Об упражнении" use:fitAbout>
+            {#if description}<p class="description">{description}</p>{/if}
+            {#if video}
+              <ExternalLink href={video} note="видео, откроется в браузере">{video}</ExternalLink>
+            {/if}
+          </section>
+        {/if}
+      </div>
 
       <!-- The figures are sized in em of .cols: 60 px, smaller if a long count or three-digit
            repetitions would not fit a narrow phone. .cols has no padding, so fitText sees content
@@ -351,8 +370,10 @@
     height: calc(2 * 1.1 * 21px + 6px);
   }
 
-  /* minmax(0, …): otherwise the column grows to fit a long URL and nothing is cut off. */
+  /* Pulled up over the stage's empty bottom by fitAbout (a negative margin); relative, so it is drawn over the stripe.
+     minmax(0, …): otherwise the column grows to fit a long URL and nothing is cut off. */
   .about {
+    position: relative;
     display: grid;
     font-size: var(--fs-body);
     grid-template-columns: minmax(0, 1fr);
